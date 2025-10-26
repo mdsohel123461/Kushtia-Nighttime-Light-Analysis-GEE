@@ -1,0 +1,65 @@
+// Urban Nighttime Lights Monitoring Using VIIRS Dataset in Google Earth Engine
+
+// 1. Load administrative boundaries and define a point
+var adminBoundaries = ee.FeatureCollection("FAO/GAUL/2015/level2");
+Map.addLayer(adminBoundaries, {color: "black"}, 'Study Area', false);
+
+var sampleCoord = [89.10113791305136, 23.909106208427705]; // lon, lat
+var samplePoint = ee.Geometry.Point(sampleCoord);
+
+// 2. Get the administrative unit that contains the point (study area)
+var studyAreaFC = adminBoundaries.filterBounds(samplePoint);
+
+// 3. Map setup: center and add study area layer 
+Map.centerObject(studyAreaFC, 10);
+Map.addLayer(studyAreaFC, {color: '0066CC'}, 'Study Area (Admin Unit)', false);
+
+// 4. Function: compute year-mean VIIRS radiance, display stats and export
+function computeYearlyVIIRS(startDate, endDate, exportLabel) {
+  // Load monthly VIIRS DNB collection, select radiance band and compute annual mean.
+  var yearlyMean = ee.ImageCollection('NOAA/VIIRS/DNB/MONTHLY_V1/VCMSLCFG')
+    .select('avg_rad')
+    .filterDate(startDate, endDate)
+    .mean()
+    .rename('mean_rad');
+
+  // Visualization parameters for night lights
+  var visParams = {
+    min: 0,
+    max: 60,
+    palette: ['000000','0b1f4a','2c7bb6','41b6c4','a1dab4','ffffcc','fdae61','d7191c','ffffff']
+  };
+
+  // Compute summary statistics (mean, min, max) over the study area
+  var summaries = yearlyMean.reduceRegion({
+    reducer: ee.Reducer.mean().combine({reducer2: ee.Reducer.minMax(), sharedInputs: true}),
+    geometry: studyAreaFC.geometry(),
+    scale: 500,
+    maxPixels: 1e9
+  });
+
+  // Print the stats to the console with a clear label
+  print('VIIRS stats for ' + startDate + ' to ' + endDate + ' (' + exportLabel + ')', summaries);
+
+  // Add the yearly mean layer to the map (default off)
+  Map.addLayer(yearlyMean.clip(studyAreaFC.geometry()), visParams, exportLabel + ' (VIIRS mean)', false);
+
+  // Export the annual mean image to Google Drive (safe client-side parameters)
+  Export.image.toDrive({
+    image: yearlyMean.clip(studyAreaFC.geometry()),
+    description: exportLabel + '_VIIRS_Mean_' + startDate.replace(/-/g,''),
+    folder: 'GEE_Exports',
+    fileNamePrefix: exportLabel + '_viirs_mean_' + startDate.replace(/-/g,''),
+    region: studyAreaFC.geometry(),
+    scale: 500,
+    crs: 'EPSG:4326',
+    maxPixels: 1e13
+  });
+
+  return yearlyMean;
+}
+
+// 5. Run function for two example years (2013 and 2023) ---
+var viirs_2025 = computeYearlyVIIRS('2024-01-01', '2024-10-10', 'Kushtia_2024');
+var viirs_2025 = computeYearlyVIIRS('2014-01-01', '2014-10-10', 'Kushtia_2014');
+

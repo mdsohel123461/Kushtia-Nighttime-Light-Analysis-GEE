@@ -1,0 +1,27 @@
+// Kushtia Administrative Boundary Export to Shapefile
+
+// 1. Load administrative boundaries and define a point
+var adminBoundaries = ee.FeatureCollection("FAO/GAUL/2015/level2");
+Map.addLayer(adminBoundaries, {color: "black"}, 'Study Area', false);
+var sampleCoord = [89.10113791305136, 23.909106208427705]; // Kushtia, Bangladesh [lon, lat]
+var samplePoint = ee.Geometry.Point(sampleCoord);
+
+// 2. Get the administrative unit that contains the point (Study Area: Kushtia)
+var studyAreaFC = adminBoundaries.filterBounds(samplePoint);
+
+// 3. Map setup: center and add study area layer 
+Map.centerObject(studyAreaFC, 10);
+Map.addLayer(studyAreaFC, {color: '0066CC', opacity: 0.8}, 'Kushtia Administrative Boundary', true);
+
+// 4. Export the Study Area as a Shapefile (FeatureCollection)
+// This uses Export.table.toDrive, which is correct for vector data (boundaries).
+Export.table.toDrive({
+  collection: studyAreaFC, 
+  description: 'kushtia_admin_boundary_shp_export',
+  fileNamePrefix: 'kushtia_admin_boundary',
+  folder: 'GEE_Boundary_Exports',
+  fileFormat: 'SHP' // Exports the vector boundary as a Shapefile
+});
+
+// A print statement to confirm the FeatureCollection was isolated
+print('Kushtia Study Area Feature Collection:', studyAreaFC);
